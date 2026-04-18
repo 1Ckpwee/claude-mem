@@ -8,7 +8,7 @@
  * - Programming errors (TypeError, etc.) → false (code bug, blocking)
  */
 import { describe, it, expect } from 'bun:test';
-import { isWorkerUnavailableError } from '../src/cli/hook-command.js';
+import { isWorkerUnavailableError, isHooksDisabledViaEnv } from '../src/cli/hook-command.js';
 
 describe('isWorkerUnavailableError', () => {
   describe('transport failures → true (graceful)', () => {
@@ -160,5 +160,37 @@ describe('isWorkerUnavailableError', () => {
       expect(isWorkerUnavailableError(null)).toBe(false);
       expect(isWorkerUnavailableError(undefined)).toBe(false);
     });
+  });
+});
+
+describe('isHooksDisabledViaEnv', () => {
+  it('returns false when CLAUDE_MEM_DISABLED is unset', () => {
+    expect(isHooksDisabledViaEnv({})).toBe(false);
+  });
+
+  it('returns false when CLAUDE_MEM_DISABLED is an empty string', () => {
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: '' })).toBe(false);
+  });
+
+  it('returns true for "1"', () => {
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: '1' })).toBe(true);
+  });
+
+  it('returns true for "true" (case-insensitive)', () => {
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: 'true' })).toBe(true);
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: 'TRUE' })).toBe(true);
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: 'True' })).toBe(true);
+  });
+
+  it('trims surrounding whitespace', () => {
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: '  1  ' })).toBe(true);
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: '\ttrue\n' })).toBe(true);
+  });
+
+  it('returns false for falsy-looking values', () => {
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: '0' })).toBe(false);
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: 'false' })).toBe(false);
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: 'no' })).toBe(false);
+    expect(isHooksDisabledViaEnv({ CLAUDE_MEM_DISABLED: 'yes' })).toBe(false);
   });
 });

@@ -65,7 +65,30 @@ export function isWorkerUnavailableError(error: unknown): boolean {
   return false;
 }
 
+/**
+ * Per-session/project opt-out. If `CLAUDE_MEM_DISABLED` is a truthy value
+ * ('1' or 'true', case-insensitive), hooks short-circuit to a no-op SUCCESS
+ * before the worker is contacted. Lets users disable claude-mem for a
+ * specific project via direnv/shell env without uninstalling the plugin.
+ */
+export function isHooksDisabledViaEnv(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = env.CLAUDE_MEM_DISABLED;
+  if (!raw) return false;
+  const v = raw.trim().toLowerCase();
+  return v === '1' || v === 'true';
+}
+
 export async function hookCommand(platform: string, event: string, options: HookCommandOptions = {}): Promise<number> {
+  // Fast path: if CLAUDE_MEM_DISABLED is set, exit SUCCESS without touching
+  // stdin, the worker, or any handler. This avoids spawning the worker on
+  // projects that have opted out.
+  if (isHooksDisabledViaEnv()) {
+    if (!options.skipExit) {
+      process.exit(HOOK_EXIT_CODES.SUCCESS);
+    }
+    return HOOK_EXIT_CODES.SUCCESS;
+  }
+
   // Suppress stderr in hook context — Claude Code shows stderr as error UI (#1181)
   // Exit 1: stderr shown to user. Exit 2: stderr fed to Claude for processing.
   // All diagnostics go to log file via logger; stderr must stay clean.
